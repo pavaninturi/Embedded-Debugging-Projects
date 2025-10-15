@@ -1,0 +1,53 @@
+#
+# Simple Makefile for ESP32 Bare-Metal Project
+#
+
+# --- Toolchain ---
+# Assumes the Xtensa toolchain is in your PATH
+TOOLCHAIN_PREFIX = xtensa-esp32-elf-
+CC = $(TOOLCHAIN_PREFIX)gcc
+AS = $(TOOLCHAIN_PREFIX)as
+LD = $(TOOLCHAIN_PREFIX)ld
+OBJCOPY = $(TOOLCHAIN_PREFIX)objcopy
+
+# --- Project Files ---
+PROJECT_NAME = home-alarm-fsm
+C_SOURCES = main.c
+S_SOURCES = startup.S
+OBJS = $(C_SOURCES:.c=.o) $(S_SOURCES:.S=.o)
+
+# --- Build Flags ---
+# -nostdlib: Don't link the standard C library (we don't have it)
+# -ffreestanding: Indicates the environment is "freestanding" (no OS)
+# -mlongcalls: Use long calls, necessary for ESP32 memory layout
+CFLAGS = -c -Wall -O2 -nostdlib -ffreestanding -mlongcalls
+LDFLAGS = -nostdlib -T linker.ld -Map=$(PROJECT_NAME).map --gc-sections
+
+# --- Flash Settings ---
+ESPTOOL = esptool.py
+PORT ?= /dev/ttyUSB0  # Change this to your ESP32's serial port
+BAUD_RATE = 460800
+FLASH_ADDR = 0x10000
+
+# --- Build Rules ---
+all: $(PROJECT_NAME).bin
+
+%.o: %.c
+	$(CC) $(CFLAGS) $< -o $@
+
+%.o: %.S
+	$(CC) $(CFLAGS) $< -o $@
+
+$(PROJECT_NAME).elf: $(OBJS)
+	$(LD) $(LDFLAGS) -o $@ $(OBJS)
+
+$(PROJECT_NAME).bin: $(PROJECT_NAME).elf
+	$(OBJCOPY) -O binary $< $@
+
+clean:
+	rm -f $(OBJS) $(PROJECT_NAME).elf $(PROJECT_NAME).bin $(PROJECT_NAME).map
+
+flash: all
+	$(ESPTOOL) --chip esp32 --port $(PORT) --baud $(BAUD_RATE) write_flash -z --flash_mode dio --flash_freq 40m --flash_size detect $(FLASH_ADDR) $(PROJECT_NAME).bin
+
+.PHONY: all clean flash
